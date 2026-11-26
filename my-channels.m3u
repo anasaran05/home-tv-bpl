@@ -1,0 +1,7 @@
+#EXTM3U
+# Add your own channels here. Format (two lines per channel):
+#
+# #EXTINF:-1 tvg-logo="https://example.com/logo.png" group-title="Entertainment" tvg-language="Tamil",My Channel Name (720p)
+# https://example.com/live/stream.m3u8
+#
+# group-title = category row it appears in. tvg-language = Tamil / Malayalam / Hindi (optional).

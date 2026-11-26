@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HOME TV</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Splash -->
+  <div id="splash">
+    <div class="brand big"><span class="brand-mark">▶</span><span class="brand-text">HOME TV</span></div>
+    <div class="splash-bar"><i></i></div>
+    <div id="splash-status">Loading channels…</div>
+  </div>
+
+  <!-- Top navigation -->
+  <header id="topbar">
+    <div class="brand"><span class="brand-mark">▶</span><span class="brand-text">HOME TV</span></div>
+    <nav id="nav"></nav>
+    <div id="clock"></div>
+  </header>
+
+  <!-- Browse area -->
+  <main id="main"><div id="content"></div></main>
+
+  <!-- Player -->
+  <section id="player" class="hidden">
+    <video id="video" playsinline autoplay></video>
+    <div id="p-spinner" class="spinner"></div>
+    <div id="p-error" class="hidden">
+      <div class="err-title">Channel not available right now</div>
+      <div class="err-sub">It may be offline or blocked in your region. Press ▲ / ▼ to try another channel.</div>
+    </div>
+    <div id="p-chnum"></div>
+    <div id="p-list" class="hidden"><div class="pl-title"></div><div class="pl-items"></div></div>
+    <div id="p-info">
+      <div class="pi-logo"><img alt=""></div>
+      <div class="pi-text">
+        <div class="pi-live"><i></i>LIVE</div>
+        <div class="pi-name"></div>
+        <div class="pi-meta"></div>
+      </div>
+      <div class="pi-fav"></div>
+      <div class="pi-hints">
+        <span><b>▲ ▼</b> Channels</span><span><b>OK</b> Channel list</span>
+        <span><b class="red">●</b> My List</span><span><b>BACK</b> Exit</span>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast"></div>
+
+  <script src="vendor/hls.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
