@@ -277,28 +277,64 @@
     if (S.onFocus) S.onFocus(S.i);
   }
 
+  // Vertical page offset. instant = follow the finger (trackpad) without animation.
+  function maxY() { return Math.max(0, content.offsetHeight - window.innerHeight); }
+  function setY(y, instant) {
+    y = Math.max(0, Math.min(y, maxY()));
+    V.y = y;
+    content.style.transition = instant ? 'none' : '';
+    content.style.transform = 'translateY(' + (-y) + 'px)';
+  }
+  // Horizontal offset of one row.
+  function rowMaxOff(S) {
+    var side = parseFloat(getComputedStyle(S.track.parentNode).paddingLeft) || 0;
+    return Math.max(0, S.track.scrollWidth - window.innerWidth + side * 2);
+  }
+  function setRowOff(S, off, instant) {
+    S.off = Math.max(0, Math.min(off, rowMaxOff(S)));
+    S.track.style.transition = instant ? 'none' : '';
+    S.track.style.transform = 'translateX(' + (-S.off) + 'px)';
+  }
+
   function scrollToFocus() {
     var S = sec();
     if (!S) return;
+    V.free = false;
     var vh = window.innerHeight;
-    // vertical
-    var y = 0;
-    if (S.type !== 'nav' && S.type !== 'hero') {
+    // vertical (the top menu keeps the page where it is)
+    if (S.type === 'hero') setY(0);
+    else if (S.type !== 'nav') {
       var item = S.items[S.i];
       var top = S.type === 'grid' ? item.offsetTop : S.el.offsetTop;
-      y = Math.max(0, top - vh * 0.36);
+      setY(top - vh * 0.36);
     }
-    if (S.type === 'nav') y = V.lastY || 0;
-    if (S.type !== 'nav') V.lastY = y;
-    content.style.transform = 'translateY(' + (-y) + 'px)';
     // horizontal for rows
     if (S.type === 'row') {
       var card = S.items[S.i], step = card.offsetWidth + parseFloat(getComputedStyle(card).marginRight);
-      var visible = Math.floor((window.innerWidth - S.track.parentNode.offsetLeft) / step);
-      var maxOff = Math.max(0, S.items.length - visible + 0.6) * step;
-      var off = Math.min(Math.max(0, (S.i - 1) * step), maxOff);
-      S.track.style.transform = 'translateX(' + (-off) + 'px)';
+      setRowOff(S, (S.i - 1) * step);
     }
+  }
+
+  // After free scrolling (wheel / trackpad), the first remote key focuses something on screen
+  // instead of jumping back to the old focus. Returns true if it moved the focus.
+  function refocusVisible() {
+    if (!V.free) return false;
+    V.free = false;
+    var S = sec();
+    var top = $('#topbar').offsetHeight * 0.8, bottom = window.innerHeight;
+    function onScreen(elm) { var r = elm.getBoundingClientRect(); return r.top >= top && r.bottom <= bottom && r.left >= 0 && r.right <= window.innerWidth; }
+    if (!S || S.type === 'nav' || (S.items[S.i] && onScreen(S.items[S.i]))) return false;
+    for (var s = 1; s < V.sections.length; s++) {
+      var T = V.sections[s];
+      for (var i = 0; i < T.items.length; i++) {
+        if (onScreen(T.items[i])) {
+          if (T.type === 'row' && T.i >= i && T.items[T.i] && onScreen(T.items[T.i])) i = T.i;
+          setFocus(s, i);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   function move(dx, dy) {
@@ -372,8 +408,9 @@
   function resetView() {
     if (heroTimer) { clearInterval(heroTimer); heroTimer = null; }
     content.innerHTML = '';
+    content.style.transition = 'none';
     content.style.transform = 'translateY(0)';
-    V.lastY = 0;
+    V.y = 0; V.free = false;
     V.sections = [navSec];
   }
 
@@ -887,7 +924,9 @@
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;  // typing
     var handled = true;
     if (!player.classList.contains('hidden')) { playerKey(k); }
-    else {
+    else if ((k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN || k === KEY.ENTER) && refocusVisible()) {
+      /* first key after scrolling: focus moved to what is on screen */
+    } else {
       switch (k) {
         case KEY.LEFT: move(-1, 0); break;
         case KEY.RIGHT: move(1, 0); break;
@@ -914,13 +953,42 @@
     if (handled) e.preventDefault();
   });
 
-  // Mouse wheel (Magic Remote scroll)
-  var wheelLock = 0;
+  // Mouse wheel / trackpad / Magic Remote wheel: real scrolling.
+  //  - trackpad: page follows the fingers; sideways swipe scrolls the row under the pointer
+  //  - wheel notch (mouse, Magic Remote): smooth step of ~1/3 screen
+  //  - Shift + wheel: scroll the row sideways
+  function sectionOf(node) {
+    while (node && node !== content) {
+      for (var s = 1; s < V.sections.length; s++) if (V.sections[s].el === node) return V.sections[s];
+      node = node.parentNode;
+    }
+    return null;
+  }
   document.addEventListener('wheel', function (e) {
     if (!player.classList.contains('hidden')) return;
-    var now = Date.now(); if (now - wheelLock < 180) return; wheelLock = now;
-    move(0, e.deltaY > 0 ? 1 : -1);
-  });
+    if (e.preventDefault) e.preventDefault();
+    var dx = e.deltaX || 0, dy = e.deltaY || 0;
+    if (e.deltaMode === 1) { dx *= 40; dy *= 40; }
+    else if (e.deltaMode === 2) { dx *= window.innerWidth; dy *= window.innerHeight; }
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    var notch = e.deltaMode !== 0 || (!dx && dy % 1 === 0 && Math.abs(dy) >= 100);
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      var S = sectionOf(e.target);
+      if (S && S.type === 'row') {
+        setRowOff(S, (S.off || 0) + (notch ? (dx > 0 ? 1 : -1) * window.innerWidth * 0.4 : dx), !notch);
+        V.free = true;
+      }
+      return;
+    }
+    if (!dy) return;
+    // batched grids: add more cards before the scroll reaches the end
+    if (dy > 0) V.sections.forEach(function (G) {
+      if (G.ensure && (V.y || 0) + window.innerHeight * 2.5 > content.offsetHeight) G.ensure(G.items.length);
+    });
+    setY((V.y || 0) + (notch ? (dy > 0 ? 1 : -1) * window.innerHeight * 0.33 : dy), !notch);
+    V.free = true;
+  }, { passive: false });
 
   // ---------- Clock ----------
   function tick() {
