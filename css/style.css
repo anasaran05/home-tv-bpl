@@ -113,6 +113,18 @@ body { -webkit-font-smoothing: antialiased; cursor: default; }
 .grid { padding: .6rem var(--side) 0; }
 .grid .card { margin-bottom: 2rem; }
 
+.btn .btn-count { font-size: 1rem; font-weight: 600; opacity: .75; }
+
+/* All Channels filter chips */
+.chips { padding: 0 var(--side) 1.4rem; }
+.chip { display: inline-block; font-size: 1.2rem; padding: .6rem 1.3rem; margin: 0 .7rem .8rem 0; border-radius: 2rem; background: #1d1d28; color: #cfcfd8;
+  border: .12rem solid #2c2c3a; transition: all .15s; white-space: nowrap; }
+.chip .count { color: var(--muted); margin-left: .55rem; font-size: 1rem; }
+.chip.active { background: linear-gradient(90deg, var(--accent1), var(--accent2)); color: #fff; border-color: transparent; font-weight: 700; }
+.chip.active .count { color: rgba(255,255,255,.85); }
+.chip.focused { background: #fff; color: #111; border-color: #fff; -webkit-transform: scale(1.08); transform: scale(1.08); }
+.chip.focused .count { color: #555; }
+
 /* Search */
 .search-box { margin: 0 var(--side) 2rem; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; background: #1b1b25; border-radius: .7rem; padding: 0 1.4rem; border: .15rem solid transparent; width: 50rem; }
 .search-box.focused { border-color: #fff; }

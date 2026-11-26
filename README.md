@@ -24,6 +24,8 @@ it downloads the channel lists straight from iptv-org. You don't need the Mac or
 | Browsing | ◀ ▶ ▲ ▼ | Move around |
 | Browsing | OK | Play channel / open tab / "See all" |
 | Browsing | **Red ●** | Add / remove from My List |
+| Home banner | **All Channels** button | Open every channel in one grid (also in the top menu) |
+| All Channels | ▲ to the filter buttons, OK | Show only Tamil / Malayalam / Hindi / India / a category |
 | Browsing | BACK | Go back / jump to the top menu |
 | Watching | ▲ ▼ or **CH + / CH −** | Previous / next channel |
 | Watching | OK or ◀ | Channel list (▲ ▼ to pick, OK to play) |
@@ -60,7 +62,7 @@ The Magic Remote pointer and scroll wheel also work.
 ## Test on the Mac
 
 ```bash
-cd "/Users/mohammedanas/home tv"
+cd "home tv"   # the project folder
 python3 -m http.server 8765
 # open http://localhost:8765  (arrow keys = remote, Enter = OK, Esc = Back, F = red button)
 ```

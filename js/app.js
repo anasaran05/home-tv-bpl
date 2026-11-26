@@ -262,6 +262,7 @@
     V.s = s;
     var S = sec();
     if (!S) return;
+    if (S.ensure) S.ensure(i);   // grids that load cards in batches
     S.i = Math.max(0, Math.min(i, S.items.length - 1));
     var item = S.items[S.i];
     if (item) item.classList.add('focused');
@@ -330,7 +331,7 @@
   }
 
   // ---------- Navigation bar ----------
-  var TABS = [{ id: 'home', label: 'Home' }];
+  var TABS = [{ id: 'home', label: 'Home' }, { id: 'all', label: 'All Channels' }];
   function buildTabs() {
     CFG.languages.forEach(function (l) { TABS.push({ id: 'lang:' + l.label, label: l.label }); });
     TABS.push({ id: 'india', label: CFG.country.label });
@@ -391,15 +392,16 @@
   }
 
   function hookMouse(S) {
-    S.items.forEach(function (it, i) {
-      it.addEventListener('mouseenter', function () { if (!pointerActive) return; var s = V.sections.indexOf(S); if (s >= 0) setFocus(s, i, true); });
-      it.addEventListener('click', function () { var s = V.sections.indexOf(S); if (s >= 0) { setFocus(s, i, true); activate(); } });
-    });
+    S.items.forEach(function (it, i) { hookItem(S, it, i); });
+  }
+  function hookItem(S, it, i) {
+    it.addEventListener('mouseenter', function () { if (!pointerActive) return; var s = V.sections.indexOf(S); if (s >= 0) setFocus(s, i, true); });
+    it.addEventListener('click', function () { var s = V.sections.indexOf(S); if (s >= 0) { setFocus(s, i, true); activate(); } });
   }
 
   // Hero banner
   var heroTimer = null;
-  function addHero(list, kicker) {
+  function addHero(list, kicker, withAllBtn) {
     var picks = featuredFrom(list);
     if (!picks.length) return;
     var hero = el('div', 'hero');
@@ -409,9 +411,13 @@
     var btns = $('.hero-btns', hero);
     var bPlay = el('div', 'btn primary', '▶&nbsp; Watch Live'), bFav = el('div', 'btn', '');
     btns.appendChild(bPlay); btns.appendChild(bFav);
+    var S = { type: 'hero', el: hero, items: [bPlay, bFav], i: 0, k: 0 };
+    if (withAllBtn) {
+      var bAll = el('div', 'btn', '☰&nbsp; All Channels&nbsp; <span class="btn-count">' + DB.list.length + '</span>');
+      btns.appendChild(bAll); S.items.push(bAll);
+    }
     var dots = $('.hero-dots', hero);
     picks.forEach(function () { dots.appendChild(el('i')); });
-    var S = { type: 'hero', el: hero, items: [bPlay, bFav], i: 0, k: 0 };
 
     function show(k) {
       S.k = k;
@@ -432,6 +438,7 @@
     S.onActivate = function (i) {
       var ch = picks[S.k];
       if (i === 0) play(picks, S.k);
+      else if (i === 2) openAllFrom('all');
       else { toggleFav(ch); show(S.k); }
     };
     show(0);
@@ -451,7 +458,7 @@
     V.view = { kind: 'tab', id: id };
     if (id === 'home') {
       var all = DB.list;
-      addHero(all.filter(function (c) { return c.langs.length; }), 'Featured Live');
+      addHero(all.filter(function (c) { return c.langs.length; }), 'Featured Live', true);
       addRowSection('Continue Watching', urlsToCh(recents));
       addRowSection('My List', urlsToCh(favs));
       CFG.languages.forEach(function (l) { addRowSection(l.label + ' Channels', aliveFirst(byLang(l.label))); });
@@ -465,6 +472,8 @@
       var il = india();
       addHero(il, CFG.country.label + ' • Live');
       groupByCategory(il).forEach(function (g) { addRowSection(g.title, g.list); });
+    } else if (id === 'all') {
+      return openAll();
     } else if (id === 'mylist') {
       return openGrid('My List', urlsToCh(favs), 'Press the red ● button on any channel to add it here.', true);
     } else if (id === 'search') {
@@ -473,13 +482,24 @@
     if (V.sections.length > 1) setFocus(1, 0); else setFocus(0, navSec.i);
   }
 
-  function addGridSection(list, emptyMsg) {
+  // batch: if set, only that many cards are built at first; more are added as focus moves down.
+  function addGridSection(list, emptyMsg, batch) {
     if (!list.length) { content.appendChild(el('div', 'empty', esc(emptyMsg || 'No channels found.'))); return null; }
     var grid = el('div', 'grid');
     var S = { type: 'grid', el: grid, items: [], data: list, i: 0, cols: 1 };
-    list.forEach(function (ch) { var c = makeCard(ch); grid.appendChild(c); S.items.push(c); });
+    function renderUpTo(n) {
+      n = Math.min(list.length, n);
+      for (var k = S.items.length; k < n; k++) {
+        var c = makeCard(list[k]); grid.appendChild(c); S.items.push(c); hookItem(S, c, k);
+      }
+    }
+    renderUpTo(batch || list.length);
+    if (batch) {
+      S.ensure = function (i) {
+        if (i >= S.items.length - S.cols * 3) renderUpTo(Math.max(i + 1, S.items.length) + batch);
+      };
+    }
     S.onActivate = function (i) { play(list, i); };
-    hookMouse(S);
     content.appendChild(grid);
     V.sections.push(S);
     // compute columns from layout
@@ -500,6 +520,56 @@
     content.appendChild(head);
     addGridSection(list, sub);
     if (V.sections.length > 1) setFocus(1, 0); else setFocus(0, navSec.i);
+  }
+
+  // ---------- All Channels page ----------
+  function azAliveFirst(list) {
+    return list.slice().sort(function (a, b) {
+      return (isDead(a) ? 1 : 0) - (isDead(b) ? 1 : 0) || a.name.localeCompare(b.name);
+    });
+  }
+  function allFilters() {
+    var f = [{ id: 'all', label: 'All', list: DB.list }];
+    CFG.languages.forEach(function (l) { f.push({ id: 'lang:' + l.label, label: l.label, list: byLang(l.label) }); });
+    f.push({ id: 'india', label: CFG.country.label, list: india() });
+    groupByCategory(DB.list).forEach(function (g) { f.push({ id: 'cat:' + g.title, label: g.title, list: g.list }); });
+    return f.filter(function (x) { return x.list.length; });
+  }
+  // Open All Channels from another page (BACK returns there).
+  function openAllFrom(filterId) {
+    V.stack.push({ view: V.view, s: V.s, i: sec() ? sec().i : 0 });
+    V.allFilter = filterId;
+    openTab('all');
+  }
+  function openAll() {
+    var filters = allFilters();
+    var fi = 0;
+    filters.forEach(function (f, i) { if (f.id === V.allFilter) fi = i; });
+    var cur = filters[fi], list = azAliveFirst(cur.list);
+
+    var head = el('div', 'page-head');
+    head.innerHTML = '<div class="page-title">All Channels</div><div class="page-sub">' + list.length + ' channels' +
+      (cur.id === 'all' ? '' : ' in ' + esc(cur.label)) + '  •  Pick a filter, then OK on a channel to watch</div>';
+    content.appendChild(head);
+
+    var bar = el('div', 'chips');
+    var C = { type: 'chips', el: bar, items: [], i: fi };
+    filters.forEach(function (f, i) {
+      var chip = el('div', 'chip' + (i === fi ? ' active' : ''), esc(f.label) + '<span class="count">' + f.list.length + '</span>');
+      bar.appendChild(chip); C.items.push(chip);
+    });
+    C.onActivate = function (i) {
+      if (i === fi) { if (V.sections[2]) setFocus(2, 0); return; }   // same filter → jump into the grid
+      V.allFilter = filters[i].id;
+      openTab('all');
+      setFocus(1, i);
+    };
+    hookMouse(C);
+    content.appendChild(bar);
+    V.sections.push(C);
+
+    addGridSection(list, 'No channels here.', 60);
+    if (V.sections[2]) setFocus(2, 0); else setFocus(1, fi);
   }
 
   function openSearch() {
