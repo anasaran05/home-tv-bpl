@@ -37,6 +37,15 @@ window.TV_CONFIG = {
   // Channels shown first in the big banner on Home (matched by name, partial is fine).
   featured: ['Sun', 'Asianet', 'Zee', 'Aaj Tak', 'Vijay', 'Mazhavil', 'Colors', 'KTV', 'Surya', 'Kairali'],
 
+  // Picture quality. 'best' = always play the highest resolution the channel offers.
+  // 'auto' = start at the highest, but drop down if the internet is slow (less buffering).
+  // Switch while watching with the GREEN button on the remote.
+  quality: 'best',
+
+  // Use the app's own HLS player (lets us choose quality). If a channel fails with it,
+  // the TV's built-in player is tried automatically. Set false to use the TV player first.
+  preferHls: true,
+
   // Seconds to wait for a stream before showing "not available".
   streamTimeoutSec: 20,
 

@@ -163,6 +163,9 @@ body { -webkit-font-smoothing: antialiased; cursor: default; }
 .pi-hints span { margin-right: 2.4rem; }
 .pi-hints b { color: #fff; border: .1rem solid #666; border-radius: .3rem; padding: .05rem .45rem; margin-right: .4rem; font-size: .95rem; }
 .pi-hints b.red { color: #e3263b; border-color: #e3263b; }
+.pi-hints b.green { color: #2fbf5b; border-color: #2fbf5b; }
+.pi-res { font-size: 1.1rem; color: #8fe3a8; margin-top: .35rem; font-weight: 600; }
+.badge.hd { background: linear-gradient(90deg, var(--accent1), var(--accent2)); }
 
 /* Player channel list */
 #p-list { position: absolute; left: 0; top: 0; bottom: 0; width: 32rem; background: linear-gradient(90deg, rgba(10,10,16,.97) 70%, rgba(10,10,16,0)); padding: 3rem 4rem 3rem 3rem; overflow: hidden; }

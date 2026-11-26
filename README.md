@@ -30,6 +30,7 @@ it downloads the channel lists straight from iptv-org. You don't need the Mac or
 | Watching | ▲ ▼ or **CH + / CH −** | Previous / next channel |
 | Watching | OK or ◀ | Channel list (▲ ▼ to pick, OK to play) |
 | Watching | **Red ●** | Add / remove from My List |
+| Watching | **Green ●** | Quality: **Best** (always highest resolution) ↔ **Auto** (drops down on slow internet) |
 | Watching | BACK | Stop and return |
 
 The Magic Remote pointer and scroll wheel also work.

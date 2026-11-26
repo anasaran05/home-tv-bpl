@@ -178,11 +178,15 @@
   // ---------- Lists ----------
   function byLang(label) { return DB.list.filter(function (c) { return c.langs.indexOf(label) >= 0; }); }
   function india() { return DB.list.filter(function (c) { return c.india; }); }
+  function qNum(ch) { return parseInt(ch.quality, 10) || 0; }
+  function isHD(ch) { return qNum(ch) >= 720; }
   function aliveFirst(list) {
     return list.slice().sort(function (a, b) {
       var d = (isDead(a) ? 1 : 0) - (isDead(b) ? 1 : 0);
       if (d) return d;
-      var la = a.logo ? 0 : 1, lb = b.logo ? 0 : 1;   // channels with logos first
+      var ha = isHD(a) ? 0 : 1, hb = isHD(b) ? 0 : 1;   // HD (720p+) first
+      if (ha - hb) return ha - hb;
+      var la = a.logo ? 0 : 1, lb = b.logo ? 0 : 1;   // then channels with logos
       return la - lb || a.name.localeCompare(b.name);
     });
   }
@@ -232,7 +236,10 @@
     art.style.background = artBg(ch.name);
     if (ch.logo) art.appendChild(logoImg(ch.logo));
     art.appendChild(el('div', 'initials', esc(initials(ch.name))));
-    if (ch.quality) art.appendChild(el('span', 'badge', esc(ch.quality.toUpperCase() === '1080P' ? 'HD' : ch.quality)));
+    if (ch.quality) {
+      var q = qNum(ch), lbl = q >= 2160 ? '4K' : q >= 1080 ? 'FULL HD' : q >= 720 ? 'HD' : ch.quality;
+      art.appendChild(el('span', 'badge' + (q >= 720 ? ' hd' : ''), esc(lbl)));
+    }
     if (isFav(ch)) art.appendChild(el('span', 'badge fav', '♥'));
     card.appendChild(art);
     card.appendChild(el('div', 'card-title', esc(ch.name)));
@@ -529,7 +536,8 @@
     });
   }
   function allFilters() {
-    var f = [{ id: 'all', label: 'All', list: DB.list }];
+    var f = [{ id: 'all', label: 'All', list: DB.list },
+             { id: 'hd', label: 'HD only', list: DB.list.filter(isHD) }];
     CFG.languages.forEach(function (l) { f.push({ id: 'lang:' + l.label, label: l.label, list: byLang(l.label) }); });
     f.push({ id: 'india', label: CFG.country.label, list: india() });
     groupByCategory(DB.list).forEach(function (g) { f.push({ id: 'cat:' + g.title, label: g.title, list: g.list }); });
@@ -655,20 +663,73 @@
     try { video.load(); } catch (e) {}
   }
 
-  function startStream(forceHls) {
+  var hlsOK = !!(window.Hls && Hls.isSupported());
+  var qMode = load('tv.quality', CFG.quality || 'best');   // 'best' | 'auto'
+
+  function bestLevel(levels) {
+    var b = 0;
+    for (var i = 1; i < levels.length; i++) {
+      var h = levels[i].height || 0, bh = levels[b].height || 0;
+      if (h > bh || (h === bh && (levels[i].bitrate || 0) > (levels[b].bitrate || 0))) b = i;
+    }
+    return b;
+  }
+  function applyQuality() {
+    var hls = P.hls;
+    if (!hls || !hls.levels || !hls.levels.length) return;
+    var b = bestLevel(hls.levels);
+    if (qMode === 'best') hls.currentLevel = b;    // lock to the top resolution
+    else hls.currentLevel = -1;                    // adaptive (ABR)
+  }
+  function toggleQuality() {
+    qMode = qMode === 'best' ? 'auto' : 'best';
+    save('tv.quality', qMode);
+    applyQuality();
+    toast(qMode === 'best' ? 'Quality: Best (highest resolution)' : 'Quality: Auto (adjusts to internet speed)');
+    updateRes();
+  }
+  function updateRes() {
+    var h = video.videoHeight, txt = h ? (h >= 2160 ? '4K' : h + 'p') : '';
+    var levels = P.hls && P.hls.levels ? P.hls.levels.length : 0;
+    $('#p-info .pi-res').textContent = txt ? 'Playing ' + txt + (P.native ? '' : '  •  ' + (qMode === 'best' ? 'Best' : 'Auto')) +
+      (levels > 1 ? '  (' + levels + ' qualities)' : '') : '';
+  }
+
+  // mode: 'hls' or 'native'. The first choice is from config; on failure the other is tried once.
+  function startStream(mode) {
     stopStream();
     var ch = current();
     $('#p-error').classList.add('hidden');
     $('#p-spinner').classList.remove('hidden');
-    var useNative = !forceHls && canNative && (isWebOS || !(window.Hls && Hls.isSupported()));
+    if (mode !== 'hls' && mode !== 'native') {
+      P.tried = {};
+      mode = (hlsOK && (CFG.preferHls !== false || !canNative)) ? 'hls' : (canNative ? 'native' : 'hls');
+    }
+    P.tried[mode] = true;
+    var useNative = mode === 'native';
     P.native = useNative;
+    updateRes();
     if (useNative) {
       video.src = ch.url;
       var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
-    } else if (window.Hls && Hls.isSupported()) {
-      var hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2 });
+    } else if (hlsOK) {
+      var hls = new Hls({
+        enableWorker: true, lowLatencyMode: false, backBufferLength: 30,
+        manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2,
+        autoStartLoad: false,
+        capLevelToPlayerSize: false,        // don't shrink quality to the element size
+        abrEwmaDefaultEstimate: 8000000,    // assume a fast connection (8 Mbps) instead of 0.5 Mbps
+        testBandwidth: false,
+        maxBufferLength: 30
+      });
       P.hls = hls;
-      hls.on(Hls.Events.MANIFEST_PARSED, function () { var pr2 = video.play(); if (pr2 && pr2.catch) pr2.catch(function () {}); });
+      hls.on(Hls.Events.MANIFEST_PARSED, function (_, d) {
+        hls.startLevel = bestLevel(d.levels);   // always start at the highest resolution
+        hls.startLoad();
+        applyQuality();
+        var pr2 = video.play(); if (pr2 && pr2.catch) pr2.catch(function () {});
+      });
+      hls.on(Hls.Events.LEVEL_SWITCHED, updateRes);
       hls.on(Hls.Events.ERROR, function (_, d) {
         if (!d.fatal) return;
         if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
@@ -685,8 +746,9 @@
   function failStream() {
     var ch = current();
     if (!ch || player.classList.contains('hidden')) return;
-    // Native failed on TV → try hls.js once before giving up.
-    if (P.native && window.Hls && Hls.isSupported()) { P.native = false; return startStream(true); }
+    // First player failed → try the other one once before giving up.
+    if (!P.tried.native && canNative) return startStream('native');
+    if (!P.tried.hls && hlsOK) return startStream('hls');
     stopStream();
     markDead(ch);
     $('#p-spinner').classList.add('hidden');
@@ -702,6 +764,8 @@
     if (ch) { markAlive(ch); pushRecent(ch); }
   });
   video.addEventListener('waiting', function () { $('#p-spinner').classList.remove('hidden'); });
+  video.addEventListener('resize', updateRes);
+  video.addEventListener('loadedmetadata', updateRes);
   video.addEventListener('error', function () { if (P.native) failStream(); });
 
   function updateInfo() {
@@ -798,6 +862,7 @@
       case KEY.ENTER: case KEY.LEFT: openList(); break;
       case KEY.RIGHT: wake(); break;
       case KEY.RED: case 70: /* F */ toggleFav(current()); updateInfo(); wake(); break;
+      case KEY.GREEN: case 81: /* Q */ toggleQuality(); wake(); break;
       case KEY.PAUSE: video.pause(); wake(); break;
       case KEY.PLAY: video.play(); wake(); break;
       case KEY.PLAYPAUSE: if (video.paused) video.play(); else video.pause(); wake(); break;
